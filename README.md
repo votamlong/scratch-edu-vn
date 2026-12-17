@@ -39,13 +39,14 @@ Hoặc trên Windows, chạy trực tiếp tệp `start.bat` và mở trình duy
 - **Giáo viên:** `giaovien` / `123456`
 - **Học sinh mẫu:** `hocsinh` / `123456`
 
-## Triển khai miễn phí lên Cloudflare Pages (`dash.cloudflare.com`)
+## Triển khai miễn phí lên Cloudflare Workers / Pages (`dash.cloudflare.com`)
 
-1. Vào **Workers & Pages** → **Create** → chọn tab **Pages** → **Connect to Git** → chọn repo `scratch-edu-vn`.
-2. Điền cấu hình Build:
-   - **Build command:** `npm run build`
-   - **Build output directory:** `client/dist`
-   - *(Không cần đặt thêm biến môi trường — web tự động nhận diện Cloudflare Pages `CF_PAGES=1` và tên miền `.pages.dev`)*
+- **Nếu deploy bằng Cloudflare Workers (`*.workers.dev`):** Repo đã có sẵn tệp `wrangler.jsonc` trỏ tới `./client/dist`. Trong **Settings → Build** của Worker chỉ cần đặt:
+  - **Build command:** `npm run build`
+  - **Deploy command:** `npx wrangler deploy` *(nếu trước đó có cờ `--assets=client` thì xóa cờ đó đi hoặc đổi thành `--assets=client/dist`)*
+- **Nếu deploy bằng Cloudflare Pages (`*.pages.dev`):**
+  - **Build command:** `npm run build`
+  - **Build output directory:** `client/dist`
 
 ## Nạp tài liệu từ Google Drive
 
