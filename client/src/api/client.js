@@ -3,8 +3,15 @@ import { staticApiRequest } from './staticStore.js';
 const TOKEN_KEY = 'scratch_edu_token';
 
 export function isStaticMode() {
-  if (import.meta.env.VITE_STATIC_MODE === 'true') return true;
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) return true;
+  if (import.meta.env.VITE_STATIC_MODE === 'true' || import.meta.env.VITE_CF_PAGES === 'true') {
+    return true;
+  }
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    if (h.endsWith('github.io') || h.endsWith('pages.dev') || h.endsWith('workers.dev')) {
+      return true;
+    }
+  }
   return false;
 }
 

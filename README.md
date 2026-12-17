@@ -39,6 +39,14 @@ Hoặc trên Windows, chạy trực tiếp tệp `start.bat` và mở trình duy
 - **Giáo viên:** `giaovien` / `123456`
 - **Học sinh mẫu:** `hocsinh` / `123456`
 
+## Triển khai miễn phí lên Cloudflare Pages (`dash.cloudflare.com`)
+
+1. Vào **Workers & Pages** → **Create** → chọn tab **Pages** → **Connect to Git** → chọn repo `scratch-edu-vn`.
+2. Điền cấu hình Build:
+   - **Build command:** `npm run build`
+   - **Build output directory:** `client/dist`
+   - *(Không cần đặt thêm biến môi trường — web tự động nhận diện Cloudflare Pages `CF_PAGES=1` và tên miền `.pages.dev`)*
+
 ## Nạp tài liệu từ Google Drive
 
 Chép các tệp `.pdf`, `.html`, `.sb3`, `.json` vào các thư mục tương ứng trong `materials/` (ví dụ `materials/08-TAI-LIEU-PDF-12-CHUONG/`), hoặc dùng chức năng tải lên trực tiếp trong **Trang Quản lý Giáo viên** (`/giao-vien`).

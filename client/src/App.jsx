@@ -40,7 +40,7 @@ export default function App() {
             ScratchEdu VN — Nền tảng học &amp; tự động chấm bài lập trình Scratch 3.0 dành cho học sinh Tin học THCS (Lớp 6, 7, 8, 9).
             {staticMode && (
               <span className="ml-2 inline-block bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-full">
-                GitHub Pages (Lưu tiến độ trên trình duyệt)
+                Chế độ Web tĩnh (Lưu tiến độ trên trình duyệt)
               </span>
             )}
           </footer>

@@ -1,8 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const isCloudflarePages = process.env.CF_PAGES === '1';
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
+  define: {
+    'import.meta.env.VITE_CF_PAGES': JSON.stringify(isCloudflarePages ? 'true' : 'false')
+  },
   plugins: [react()],
   server: {
     port: 5173,
