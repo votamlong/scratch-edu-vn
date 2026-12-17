@@ -57,7 +57,7 @@ const ScratchEditor = forwardRef(function ScratchEditor(
 
     const ws = Blockly.inject(containerRef.current, {
       toolbox: SCRATCH_TOOLBOX,
-      media: '/blockly-media/',
+      media: `${import.meta.env.BASE_URL}blockly-media/`,
       renderer: 'zelos',
       theme: SCRATCH_THEME,
       grid: {

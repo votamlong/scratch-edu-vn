@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   FolderPlus
 } from 'lucide-react';
-import { apiRequest, getStoredToken } from '../api/client.js';
+import { apiRequest, exportCsvBlob } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function TeacherDashboardPage() {
@@ -73,11 +73,7 @@ export default function TeacherDashboardPage() {
   if (!user || user.role !== 'teacher') return <Navigate to="/dang-nhap" replace />;
 
   const handleExportCsv = async () => {
-    const token = getStoredToken();
-    const res = await fetch(`/api/teacher/export-csv?grade=${gradeFilter}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    const blob = await res.blob();
+    const blob = await exportCsvBlob(gradeFilter);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
