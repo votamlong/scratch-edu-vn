@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    background-color: #f8fafc;
+    color: #1e293b;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fredoka', 'Be Vietnam Pro', sans-serif;
+  }
+}
+
+/* Scratch 3.0 style Blockly Toolbox */
+.scratch-blockly-host .blocklyToolboxDiv {
+  background: #ffffff !important;
+  border-right: 1px solid #e2e8f0;
+  padding: 6px 4px;
+  width: 132px !important;
+}
+
+.scratch-blockly-host .blocklyTreeRow {
+  height: auto !important;
+  line-height: 1.25 !important;
+  padding: 7px 8px !important;
+  margin: 3px 4px !important;
+  border-radius: 10px !important;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.scratch-blockly-host .blocklyTreeRow:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.scratch-blockly-host .blocklyTreeSelected {
+  background-color: #eff6ff !important;
+  box-shadow: inset 0 0 0 1.5px #93c5fd;
+}
+
+.scratch-blockly-host .blocklyTreeSelected .blocklyTreeLabel {
+  color: #1d4ed8 !important;
+  font-weight: 700 !important;
+}
+
+.scratch-blockly-host .blocklyTreeLabel {
+  font-family: 'Be Vietnam Pro', sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #334155;
+}
+
+.scratch-blockly-host .blocklyFlyoutBackground {
+  fill: #f1f5f9 !important;
+  fill-opacity: 0.98 !important;
+}
+
+.scratch-blockly-host .blocklyMainBackground {
+  stroke: none !important;
+}
+
+/* Highlight executing block during Step-by-step mode */
+.blocklySelected > .blocklyPath {
+  stroke: #f59e0b !important;
+  stroke-width: 3.5px !important;
+}

@@ -1,0 +1,12 @@
+{
+  "name": "scratch-edu-vn",
+  "version": "1.0.0",
+  "description": "Website học lý thuyết từ A-Z và thực hành lập trình Scratch kéo thả tự động chấm bài cho học sinh THCS (Lớp 6, 7, 8, 9)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "build": "npm --prefix client run build",
+    "start": "node server/src/index.js",
+    "dev:server": "node server/src/index.js",
+    "dev:client": "npm --prefix client run dev"
+  }
+}
