@@ -123,4 +123,22 @@ router.get('/me', requireAuth, (req, res) => {
   });
 });
 
+router.post('/change-password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+  }
+  if (String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const row = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(req.user.id);
+  if (!row) return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+  if (!bcrypt.compareSync(String(currentPassword), row.password_hash)) {
+    return res.status(401).json({ error: 'Mật khẩu hiện tại không đúng.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, req.user.id);
+  res.json({ message: 'Đã đổi mật khẩu thành công!' });
+});
+
 export default router;

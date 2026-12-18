@@ -31,11 +31,11 @@ jobs:
       - name: Cài đặt thư viện Frontend
         run: npm --prefix client ci
 
-      - name: Build giao diện chế độ tĩnh GitHub Pages
+      - name: Build giao diện & đồng bộ học liệu cho GitHub Pages
         env:
           VITE_BASE_PATH: /scratch-edu-vn/
           VITE_STATIC_MODE: 'true'
-        run: npm --prefix client run build
+        run: node scripts/build-static.mjs
 
       - name: Tạo tệp 404.html dự phòng
         run: cp client/dist/index.html client/dist/404.html

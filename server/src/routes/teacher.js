@@ -1,4 +1,5 @@
 import express from 'express';
+import bcrypt from 'bcryptjs';
 import db from '../db/database.js';
 import { requireAuth, requireTeacher } from '../middleware/auth.js';
 
@@ -129,6 +130,21 @@ router.get('/export-csv', (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="bang-diem-scratch-thcs.csv"');
   res.send(csvContent);
+});
+
+router.post('/students/:id/reset-password', (req, res) => {
+  const studentId = Number(req.params.id);
+  const { newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const student = db.prepare('SELECT id, full_name, username, role FROM users WHERE id = ?').get(studentId);
+  if (!student || student.role !== 'student') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản học sinh.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, studentId);
+  res.json({ message: `Đã đặt lại mật khẩu cho học sinh ${student.full_name} (${student.username}).` });
 });
 
 export default router;

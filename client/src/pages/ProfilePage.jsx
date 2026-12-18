@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Award, BookOpen, CheckCircle2, Sparkles, Trophy } from 'lucide-react';
+import { Award, BookOpen, CheckCircle2, KeyRound, Sparkles, Trophy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 
 export default function ProfilePage() {
   const { user, badgeCatalog, profileData, loading } = useAuth();
+  const [pwModalOpen, setPwModalOpen] = useState(false);
 
   if (loading) return <div className="p-16 text-center text-slate-500">Đang tải hồ sơ...</div>;
   if (!user) return <Navigate to="/dang-nhap" replace />;
@@ -25,6 +27,14 @@ export default function ProfilePage() {
           </div>
           <h1 className="font-display text-3xl font-bold">{user.full_name}</h1>
           <div className="text-sm text-white/85">Tài khoản: @{user.username}</div>
+          <button
+            type="button"
+            onClick={() => setPwModalOpen(true)}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 px-3.5 py-1.5 text-xs font-bold text-white transition"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            Đổi mật khẩu tài khoản
+          </button>
         </div>
 
         <div className="bg-white/15 backdrop-blur border border-white/25 rounded-2xl p-4 min-w-[220px] space-y-2">
@@ -41,6 +51,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Stats */}
+      <ChangePasswordModal open={pwModalOpen} onClose={() => setPwModalOpen(false)} />
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-blue-100 text-[#4C97FF] flex items-center justify-center">

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { apiRequest, getStoredToken, setStoredToken } from '../api/client.js';
+import { apiRequest, getBackendState, getStoredToken, initBackendMode, setStoredToken } from '../api/client.js';
 
 const AuthContext = createContext(null);
 
@@ -7,9 +7,12 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [badgeCatalog, setBadgeCatalog] = useState({});
   const [profileData, setProfileData] = useState({ lessonProgress: [], submissions: [], bestScores: [] });
+  const [backendInfo, setBackendInfo] = useState(() => getBackendState());
   const [loading, setLoading] = useState(true);
 
   const refreshMe = useCallback(async () => {
+    const info = await initBackendMode();
+    setBackendInfo(info);
     const token = getStoredToken();
     if (!token) {
       setUser(null);
@@ -69,7 +72,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, badgeCatalog, profileData, loading, login, register, logout, refreshMe }}
+      value={{ user, badgeCatalog, profileData, backendInfo, loading, login, register, logout, refreshMe }}
     >
       {children}
     </AuthContext.Provider>

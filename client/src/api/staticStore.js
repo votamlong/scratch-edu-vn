@@ -236,6 +236,22 @@ export async function staticApiRequest(path, options = {}, token = '') {
     };
   }
 
+  if (pathname === '/api/auth/change-password' && method === 'POST') {
+    if (!user) throw new Error('Vui lòng đăng nhập để tiếp tục.');
+    if (!body.currentPassword || !body.newPassword) {
+      throw new Error('Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.');
+    }
+    if (String(body.newPassword).length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    }
+    if (user.password !== String(body.currentPassword)) {
+      throw new Error('Mật khẩu hiện tại không đúng.');
+    }
+    user.password = String(body.newPassword);
+    saveStore(store);
+    return { message: 'Đã đổi mật khẩu thành công!' };
+  }
+
   // ---- LESSONS ----
   if (pathname === '/api/lessons' && method === 'GET') {
     const grade = url.searchParams.get('grade');
@@ -553,6 +569,20 @@ export async function staticApiRequest(path, options = {}, token = '') {
       }
     }
     return new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  }
+
+  const resetPwMatch = pathname.match(/^\/api\/teacher\/students\/(\d+)\/reset-password$/);
+  if (resetPwMatch && method === 'POST') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền đặt lại mật khẩu.');
+    const studentId = Number(resetPwMatch[1]);
+    if (!body.newPassword || String(body.newPassword).length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    }
+    const st = store.users.find((u) => u.id === studentId && u.role === 'student');
+    if (!st) throw new Error('Không tìm thấy tài khoản học sinh.');
+    st.password = String(body.newPassword);
+    saveStore(store);
+    return { message: `Đã đặt lại mật khẩu cho học sinh ${st.full_name} (${st.username}).` };
   }
 
   throw new Error(`Endpoint không tồn tại trong chế độ tĩnh: ${pathname}`);

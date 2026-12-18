@@ -9,15 +9,19 @@ import {
   ClipboardList,
   BarChart3,
   CheckCircle2,
-  FolderPlus
+  FolderPlus,
+  KeyRound
 } from 'lucide-react';
 import { apiRequest, exportCsvBlob } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 
 export default function TeacherDashboardPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, backendInfo, loading: authLoading } = useAuth();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('tab') || 'students');
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [resetTargetStudent, setResetTargetStudent] = useState(null);
 
   const [gradeFilter, setGradeFilter] = useState('all');
   const [overview, setOverview] = useState({ stats: {}, students: [] });
@@ -142,6 +146,16 @@ export default function TeacherDashboardPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setResetTargetStudent(null);
+              setPwModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 border border-slate-300 bg-slate-50 hover:bg-blue-50 hover:text-[#4C97FF] text-slate-700 font-bold text-sm px-3.5 py-2 rounded-xl transition"
+          >
+            <KeyRound className="w-4 h-4" /> Đổi mật khẩu GV
+          </button>
           <select
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
@@ -164,6 +178,46 @@ export default function TeacherDashboardPage() {
       </div>
 
       {/* KPI Cards */}
+      {backendInfo?.initialized && (
+        backendInfo.liveDb ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+            <div>
+              <strong>
+                ✓ Đang bật Dữ liệu Sống (
+                {backendInfo.mode === 'github-db'
+                  ? `Lưu trực tiếp trên GitHub Repo${backendInfo.repo ? `: ${backendInfo.repo}` : ''}`
+                  : backendInfo.mode === 'cloudflare-d1'
+                  ? 'Cloudflare D1 Cloud'
+                  : 'SQLite Máy chủ'}
+                ):
+              </strong>{' '}
+              Mọi học sinh đăng ký tài khoản và nộp bài từ bất kỳ thiết bị nào đều đồng bộ trực tiếp về bảng điểm Giáo viên.
+            </div>
+            <button
+              type="button"
+              onClick={loadData}
+              className="rounded-xl bg-[#0FBD8C] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-600"
+            >
+              Làm mới danh sách ngay
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <div className="font-bold text-sm">
+              ⚠ Chế độ Dữ liệu Tạm trên trình duyệt — Bật lưu Database trên GitHub để nhận tài khoản học sinh từ mọi nơi!
+            </div>
+            <p className="mt-1">
+              Để Worker <code className="font-mono font-bold">scratch-edu-vn</code> lưu toàn bộ học sinh &amp; điểm thi trực tiếp lên GitHub (<code className="font-mono font-bold">votamlong/scratch-edu-db</code>):
+            </p>
+            <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
+              <li>Vào <strong>dash.cloudflare.com → Workers &amp; Pages → scratch-edu-vn → Settings → Variables and Secrets → Add</strong>.</li>
+              <li>Chọn <strong>Type: Secret</strong>, điền <strong>Variable name:</strong> <code className="rounded bg-white px-1 font-mono font-bold">GITHUB_TOKEN</code> (dán token GitHub có quyền <code className="font-mono">repo</code>), bấm <strong>Deploy / Save</strong>.</li>
+              <li>(Tùy chọn) Nếu dùng token chỉ cấp quyền cho <code className="font-mono">votamlong/officeedu-db</code>, thêm biến Plaintext <code className="font-mono font-bold">GITHUB_DB_REPO</code> = <code className="font-mono">votamlong/officeedu-db</code>.</li>
+            </ol>
+          </div>
+        )
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Tổng học sinh', val: overview.stats?.totalStudents ?? 0, color: 'text-[#4C97FF]' },
@@ -183,6 +237,16 @@ export default function TeacherDashboardPage() {
           {statusMsg}
         </div>
       )}
+
+      <ChangePasswordModal
+        open={pwModalOpen}
+        targetStudent={resetTargetStudent}
+        onClose={() => {
+          setPwModalOpen(false);
+          setResetTargetStudent(null);
+        }}
+        onSuccess={(msg) => setStatusMsg(`✅ ${msg}`)}
+      />
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -222,7 +286,8 @@ export default function TeacherDashboardPage() {
                 <th className="py-2.5 pr-4">Bài lý thuyết</th>
                 <th className="py-2.5 pr-4">Bài Đạt</th>
                 <th className="py-2.5 pr-4">Điểm TB</th>
-                <th className="py-2.5">XP</th>
+                <th className="py-2.5 pr-4">XP</th>
+                <th className="py-2.5 text-right">Tài khoản</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -238,7 +303,20 @@ export default function TeacherDashboardPage() {
                   <td className="py-3 pr-4">{st.completed_lessons} bài</td>
                   <td className="py-3 pr-4 text-emerald-600 font-bold">{st.passed_exercises} bài</td>
                   <td className="py-3 pr-4 font-bold">{st.avg_best_score != null ? `${st.avg_best_score}/10` : '—'}</td>
-                  <td className="py-3 font-bold text-amber-600">{st.xp} XP</td>
+                  <td className="py-3 pr-4 font-bold text-amber-600">{st.xp} XP</td>
+                  <td className="py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetTargetStudent(st);
+                        setPwModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#4C97FF] hover:bg-blue-50 hover:text-[#4C97FF]"
+                    >
+                      <KeyRound className="w-3 h-3" />
+                      Đặt lại MK
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

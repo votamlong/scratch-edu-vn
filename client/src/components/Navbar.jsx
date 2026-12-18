@@ -1,20 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Blocks,
   FolderOpen,
   GraduationCap,
+  KeyRound,
   LogOut,
   Sparkles,
   User,
   LayoutDashboard
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ChangePasswordModal from './ChangePasswordModal.jsx';
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, backendInfo } = useAuth();
   const navigate = useNavigate();
+  const [pwModalOpen, setPwModalOpen] = useState(false);
 
   const linkClass = ({ isActive }) =>
     `flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition ${
@@ -24,6 +27,7 @@ export default function Navbar() {
     }`;
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-gradient-to-r from-[#4C97FF] via-[#5B8DEF] to-[#7C66FF] shadow-md">
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         {/* Brand */}
@@ -32,8 +36,21 @@ export default function Navbar() {
             S
           </div>
           <div className="leading-tight">
-            <div className="font-display font-bold text-lg tracking-wide flex items-center gap-1">
+            <div className="font-display font-bold text-lg tracking-wide flex items-center gap-1.5">
               ScratchEdu <span className="text-[#FFE066]">VN</span>
+              {backendInfo?.liveDb ? (
+                <span className="rounded-full bg-emerald-400/25 border border-emerald-200/40 px-2 py-0.5 text-[10px] font-bold text-emerald-50">
+                  {backendInfo.mode === 'github-db'
+                    ? 'GitHub Live DB'
+                    : backendInfo.mode === 'cloudflare-d1'
+                    ? 'Cloud Live DB'
+                    : 'Live DB'}
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-400/25 border border-amber-200/40 px-2 py-0.5 text-[10px] font-semibold text-amber-100">
+                  Cần bật DB / Local
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-white/85 font-medium hidden sm:block">
               Học & Chấm bài Scratch THCS (Lớp 6–9)
@@ -92,6 +109,14 @@ export default function Navbar() {
               </Link>
               <button
                 type="button"
+                onClick={() => setPwModalOpen(true)}
+                title="Đổi mật khẩu"
+                className="p-2 rounded-xl bg-white/15 hover:bg-white/30 text-white transition"
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   logout();
                   navigate('/');
@@ -113,5 +138,7 @@ export default function Navbar() {
         </div>
       </div>
     </header>
+    <ChangePasswordModal open={pwModalOpen} onClose={() => setPwModalOpen(false)} />
+    </>
   );
 }

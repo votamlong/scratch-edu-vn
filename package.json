@@ -1,11 +1,12 @@
 {
   "name": "scratch-edu-vn",
   "version": "1.0.0",
+  "type": "module",
   "description": "Website học lý thuyết từ A-Z và thực hành lập trình Scratch kéo thả tự động chấm bài cho học sinh THCS (Lớp 6, 7, 8, 9)",
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix client install",
-    "build": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('client/node_modules'))cp.execSync('npm --prefix client install',{stdio:'inherit'});cp.execSync('npm --prefix client run build',{stdio:'inherit'});\"",
-    "build:cf": "npm --prefix client install && npm --prefix client run build",
+    "build": "node scripts/build-static.mjs",
+    "build:cf": "node scripts/build-static.mjs",
     "start": "node server/src/index.js",
     "dev:server": "node server/src/index.js",
     "dev:client": "npm --prefix client run dev"
