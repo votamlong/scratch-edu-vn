@@ -7,6 +7,11 @@ import {
 } from '../client/src/api/staticSeed.js';
 import { handleGithubDbApi } from './githubRouter.js';
 import { awardBadgesForExercise, sanitizeUser } from './githubDb.js';
+import { computeScratchStudentAnalytics } from '../shared/studentAnalytics.js';
+import {
+  generateScratchExerciseWithGemini,
+  analyzeScratchSelectionWithGemini
+} from '../shared/scratchGeminiAi.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -309,6 +314,7 @@ export default {
             liveDb: Boolean(db || hasGithubDb),
             mode: dbMode,
             repo: hasGithubDb ? env.GITHUB_DB_REPO || 'votamlong/scratch-edu-db' : null,
+            hasServerGeminiKey: Boolean(env.GEMINI_API_KEY),
             timestamp: new Date().toISOString()
           },
           200,
@@ -585,9 +591,12 @@ export default {
             title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') +
             '-' + Date.now().toString(36).slice(-4);
           const starter = { blocks: { languageVersion: 0, blocks: [{ type: 'event_whenflagclicked', x: 40, y: 40 }] } };
+          const finalSlug = body.slug || slug;
+          const finalStarter = body.starterBlocks || starter;
+          const finalSolution = body.solutionBlocks || finalStarter;
           const obj = {
             id,
-            slug,
+            slug: finalSlug,
             title,
             module_key: body.module_key || 'du-an-thuc-hanh',
             module_name: body.module_name || 'Dự án thực hành & Dự án mẫu',
@@ -597,20 +606,21 @@ export default {
             description: String(body.description || '').trim(),
             requirements: Array.isArray(body.requirements) ? body.requirements : [],
             hints: Array.isArray(body.hints) ? body.hints : [],
-            starterBlocks: starter,
-            solutionBlocks: starter,
-            graderConfig: {
+            starterBlocks: finalStarter,
+            solutionBlocks: finalSolution,
+            graderConfig: body.graderConfig || {
               type: 'drawing',
               requiredBlocks: body.requiredBlocks || ['event_whenflagclicked'],
               maxBlocks: Number(body.maxBlocks) || 30,
               tests: [{ id: 'has_drawn', label: 'Có thực hiện lệnh vẽ trên sân khấu', check: 'segmentCountRange', min: 1, max: 1000 }]
             },
-            stageConfig: { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' },
+            stageConfig: body.stageConfig || { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' },
             xp_reward: Number(body.xp_reward) || 100,
-            order_index: 99
+            order_index: Number(body.order_index) || 99,
+            createdByAi: Boolean(body.createdByAi)
           };
-          await db.prepare('INSERT INTO custom_exercises (id, slug, data_json) VALUES (?, ?, ?)').bind(id, slug, JSON.stringify(obj)).run();
-          return jsonResponse({ id, slug }, 201, request);
+          await db.prepare('INSERT INTO custom_exercises (id, slug, data_json) VALUES (?, ?, ?)').bind(id, finalSlug, JSON.stringify(obj)).run();
+          return jsonResponse({ id, slug: finalSlug }, 201, request);
         }
 
         const exSubmitMatch = pathname.match(/^\/api\/exercises\/(\d+)\/submit$/);
@@ -1119,6 +1129,85 @@ export default {
           }
           await db.prepare('DELETE FROM users WHERE id = ?').bind(teacherId).run();
           return jsonResponse({ ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` }, 200, request);
+        }
+
+        // TEACHER ANALYTICS & TEAM SELECTION (D1)
+        const computeD1ScratchAnalytics = async (gradeF) => {
+          const [{ results: uRows }, { results: subRows }, { results: lpRows }, mergedEx] = await Promise.all([
+            db.prepare("SELECT id, username, full_name, role, grade, class_name, xp, badges FROM users WHERE role = 'student'").all(),
+            db.prepare('SELECT id, user_id, exercise_id, score, passed, block_count, created_at FROM submissions').all(),
+            db.prepare('SELECT user_id, lesson_id, completed FROM lesson_progress').all(),
+            getD1MergedExercises(db)
+          ]);
+          const parsedUsers = (uRows || []).map((u) => ({
+            ...u,
+            badges: JSON.parse(u.badges || '[]')
+          }));
+          return computeScratchStudentAnalytics({
+            users: parsedUsers,
+            submissions: subRows || [],
+            lessonProgress: lpRows || [],
+            exercises: mergedEx,
+            gradeFilter: gradeF || 'all'
+          });
+        };
+
+        if (pathname === '/api/teacher/analytics' && method === 'GET') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới xem được phân tích tuyển chọn.' }, 403, request);
+          }
+          const analytics = await computeD1ScratchAnalytics(url.searchParams.get('grade'));
+          return jsonResponse({ analytics }, 200, request);
+        }
+
+        if (pathname === '/api/teacher/ai/generate-problem' && method === 'POST') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng trợ lý AI soạn bài tập.' }, 403, request);
+          }
+          const body = await request.json().catch(() => ({}));
+          const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+          if (!effectiveKey) {
+            return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để tạo bài tập Scratch bằng AI.' }, 400, request);
+          }
+          try {
+            const result = await generateScratchExerciseWithGemini({
+              apiKey: effectiveKey,
+              model: body.model || 'gemini-4-hydrogen',
+              mode: body.mode || 'drawing',
+              grade: Number(body.grade || 7),
+              level: body.level || 'kha',
+              topic: body.topic || 'Vẽ hình',
+              focusSkills: body.focusSkills || '',
+              customInstructions: body.customInstructions || ''
+            });
+            return jsonResponse(result, 200, request);
+          } catch (err) {
+            return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI soạn bài Scratch.' }, 400, request);
+          }
+        }
+
+        if (pathname === '/api/teacher/ai/analyze-students' && method === 'POST') {
+          if (!authUser || authUser.role !== 'teacher') {
+            return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng cố vấn AI tuyển chọn.' }, 403, request);
+          }
+          const body = await request.json().catch(() => ({}));
+          const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+          if (!effectiveKey) {
+            return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để chạy cố vấn AI.' }, 400, request);
+          }
+          try {
+            const analytics = await computeD1ScratchAnalytics(body.grade);
+            const result = await analyzeScratchSelectionWithGemini({
+              apiKey: effectiveKey,
+              model: body.model || 'gemini-4-hydrogen',
+              analytics,
+              targetExam: body.targetExam || 'Đội tuyển Tin học trẻ THCS Bảng A/B (Scratch)',
+              gradeFilter: body.grade || 'all'
+            });
+            return jsonResponse({ ...result, analytics }, 200, request);
+          } catch (err) {
+            return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI phân tích học sinh.' }, 400, request);
+          }
         }
 
         return jsonResponse({ error: 'API endpoint not found' }, 404, request);

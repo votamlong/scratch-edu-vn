@@ -1,5 +1,5 @@
 import { ScratchRuntime } from './scratchRuntime.js';
-import { BLOCK_TYPE_LABELS } from './scratchBlocks.js';
+import { BLOCK_TYPE_LABELS } from './scratchLabels.js';
 
 function collectBlockStats(workspaceJson) {
   const counts = {};

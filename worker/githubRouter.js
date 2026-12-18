@@ -1,4 +1,9 @@
 import { createGithubDbClient } from './githubDb.js';
+import { computeScratchStudentAnalytics } from '../shared/studentAnalytics.js';
+import {
+  generateScratchExerciseWithGemini,
+  analyzeScratchSelectionWithGemini
+} from '../shared/scratchGeminiAi.js';
 
 function arrayBufferToBase64(ab) {
   const bytes = new Uint8Array(ab);
@@ -286,6 +291,16 @@ export async function handleGithubDbApi({
       '-' +
       Date.now().toString(36).slice(-4);
     const starter = { blocks: { languageVersion: 0, blocks: [{ type: 'event_whenflagclicked', x: 40, y: 40 }] } };
+    const finalStarter = body.starterBlocks || starter;
+    const finalSolution = body.solutionBlocks || finalStarter;
+    const finalGrader = body.graderConfig || {
+      type: 'drawing',
+      requiredBlocks: body.requiredBlocks || ['event_whenflagclicked'],
+      maxBlocks: Number(body.maxBlocks) || 30,
+      tests: [{ id: 'has_drawn', label: 'Có thực hiện lệnh vẽ trên sân khấu', check: 'segmentCountRange', min: 1, max: 1000 }]
+    };
+    const finalStage = body.stageConfig || { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' };
+    const finalSlug = body.slug || slug;
 
     const { result: newId } = await gh.mutateDb((db) => {
       const allEx = gh.getMergedExercises(db);
@@ -293,7 +308,7 @@ export async function handleGithubDbApi({
       db.customExercises = db.customExercises || [];
       db.customExercises.push({
         id,
-        slug,
+        slug: finalSlug,
         title,
         module_key: body.module_key || 'du-an-thuc-hanh',
         module_name: body.module_name || 'Dự án thực hành & Dự án mẫu',
@@ -303,22 +318,18 @@ export async function handleGithubDbApi({
         description: String(body.description || '').trim(),
         requirements: Array.isArray(body.requirements) ? body.requirements : [],
         hints: Array.isArray(body.hints) ? body.hints : [],
-        starterBlocks: starter,
-        solutionBlocks: starter,
-        graderConfig: {
-          type: 'drawing',
-          requiredBlocks: body.requiredBlocks || ['event_whenflagclicked'],
-          maxBlocks: Number(body.maxBlocks) || 30,
-          tests: [{ id: 'has_drawn', label: 'Có thực hiện lệnh vẽ trên sân khấu', check: 'segmentCountRange', min: 1, max: 1000 }]
-        },
-        stageConfig: { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' },
+        starterBlocks: finalStarter,
+        solutionBlocks: finalSolution,
+        graderConfig: finalGrader,
+        stageConfig: finalStage,
         xp_reward: Number(body.xp_reward) || 100,
-        order_index: 99
+        order_index: Number(body.order_index) || 99,
+        createdByAi: Boolean(body.createdByAi)
       });
       return id;
-    }, `Create exercise ${slug}`);
+    }, `Create exercise ${finalSlug}`);
 
-    return jsonResponse({ id: newId, slug }, 201, request);
+    return jsonResponse({ id: newId, slug: finalSlug }, 201, request);
   }
 
   const exSubmitMatch = pathname.match(/^\/api\/exercises\/(\d+)\/submit$/);
@@ -866,6 +877,83 @@ export async function handleGithubDbApi({
 
     if (delOutcome.error) return jsonResponse({ error: delOutcome.error }, delOutcome.status, request);
     return jsonResponse({ ok: true, message: `Đã xóa tài khoản giáo viên @${delOutcome.username}.` }, 200, request);
+  }
+
+  // TEACHER ANALYTICS & TEAM SELECTION
+  if (pathname === '/api/teacher/analytics' && method === 'GET') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới xem được phân tích tuyển chọn.' }, 403, request);
+    }
+    const { db } = await gh.readDb();
+    const analytics = computeScratchStudentAnalytics({
+      users: db.users || [],
+      submissions: db.submissions || [],
+      lessonProgress: db.lessonProgress || [],
+      exercises: gh.getMergedExercises(db),
+      gradeFilter: url.searchParams.get('grade') || 'all'
+    });
+    return jsonResponse({ analytics }, 200, request);
+  }
+
+  // TEACHER AI: GENERATE SCRATCH EXERCISE WITH GEMINI API KEY
+  if (pathname === '/api/teacher/ai/generate-problem' && method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng trợ lý AI soạn bài tập.' }, 403, request);
+    }
+    const body = await request.json().catch(() => ({}));
+    const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để tạo bài tập Scratch bằng AI.' }, 400, request);
+    }
+    try {
+      const result = await generateScratchExerciseWithGemini({
+        apiKey: effectiveKey,
+        model: body.model || 'gemini-4-hydrogen',
+        mode: body.mode || 'drawing',
+        grade: Number(body.grade || 7),
+        level: body.level || 'kha',
+        topic: body.topic || 'Vẽ hình',
+        focusSkills: body.focusSkills || '',
+        customInstructions: body.customInstructions || '',
+        fetchImpl
+      });
+      return jsonResponse(result, 200, request);
+    } catch (err) {
+      return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI soạn bài Scratch.' }, 400, request);
+    }
+  }
+
+  // TEACHER AI: ANALYZE STUDENTS FOR TIN HOC TRE SELECTION
+  if (pathname === '/api/teacher/ai/analyze-students' && method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền dùng cố vấn AI tuyển chọn.' }, 403, request);
+    }
+    const body = await request.json().catch(() => ({}));
+    const effectiveKey = String(body.apiKey || env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      return jsonResponse({ error: 'Vui lòng nhập Gemini API Key để chạy cố vấn AI.' }, 400, request);
+    }
+    try {
+      const { db } = await gh.readDb();
+      const analytics = computeScratchStudentAnalytics({
+        users: db.users || [],
+        submissions: db.submissions || [],
+        lessonProgress: db.lessonProgress || [],
+        exercises: gh.getMergedExercises(db),
+        gradeFilter: body.grade || 'all'
+      });
+      const result = await analyzeScratchSelectionWithGemini({
+        apiKey: effectiveKey,
+        model: body.model || 'gemini-4-hydrogen',
+        analytics,
+        targetExam: body.targetExam || 'Đội tuyển Tin học trẻ THCS Bảng A/B (Scratch)',
+        gradeFilter: body.grade || 'all',
+        fetchImpl
+      });
+      return jsonResponse({ ...result, analytics }, 200, request);
+    } catch (err) {
+      return jsonResponse({ error: err.message || 'Lỗi khi gọi Gemini AI phân tích học sinh.' }, 400, request);
+    }
   }
 
   return jsonResponse({ error: 'API endpoint not found' }, 404, request);

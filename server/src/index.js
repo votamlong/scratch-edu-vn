@@ -25,7 +25,12 @@ app.use(express.json({ limit: '5mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', app: 'ScratchEdu VN', time: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    app: 'ScratchEdu VN',
+    hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+    time: new Date().toISOString()
+  });
 });
 
 // API Routes

@@ -118,6 +118,11 @@ export default function PracticeListPage() {
                     <span className="text-xs font-bold bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded-full">
                       Lớp {ex.grade}
                     </span>
+                    {(ex.createdByAi || String(ex.slug || '').startsWith('ai-')) && (
+                      <span className="text-[11px] font-bold bg-indigo-100 text-[#4C97FF] px-2 py-0.5 rounded-full">
+                        GV / AI Gemini
+                      </span>
+                    )}
                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${lvl.cls}`}>
                       {lvl.label}
                     </span>

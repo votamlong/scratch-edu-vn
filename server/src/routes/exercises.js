@@ -180,7 +180,12 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
     hints = [],
     requiredBlocks = ['event_whenflagclicked'],
     maxBlocks = 30,
-    xp_reward = 100
+    xp_reward = 100,
+    slug: customSlug,
+    starterBlocks,
+    solutionBlocks,
+    graderConfig: customGraderConfig,
+    stageConfig: customStageConfig
   } = req.body || {};
 
   if (!title || String(title).trim().length < 3) {
@@ -188,6 +193,7 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
   }
 
   const slug =
+    customSlug ||
     String(title)
       .toLowerCase()
       .normalize('NFD')
@@ -195,8 +201,8 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
       .replace(/đ/g, 'd')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') +
-    '-' +
-    Date.now().toString(36).slice(-4);
+      '-' +
+      Date.now().toString(36).slice(-4);
 
   const defaultStarter = {
     blocks: {
@@ -205,7 +211,10 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
     }
   };
 
-  const graderConfig = {
+  const finalStarter = starterBlocks || defaultStarter;
+  const finalSolution = solutionBlocks || finalStarter;
+
+  const graderConfig = customGraderConfig || {
     type: 'drawing',
     requiredBlocks,
     maxBlocks: Number(maxBlocks) || 30,
@@ -214,7 +223,7 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
     ]
   };
 
-  const stageConfig = {
+  const stageConfig = customStageConfig || {
     costume: 'cat',
     x: 0,
     y: 0,
@@ -242,8 +251,8 @@ router.post('/', requireAuth, requireTeacher, (req, res) => {
       String(description).trim(),
       JSON.stringify(Array.isArray(requirements) ? requirements : []),
       JSON.stringify(Array.isArray(hints) ? hints : []),
-      JSON.stringify(defaultStarter),
-      JSON.stringify(defaultStarter),
+      JSON.stringify(finalStarter),
+      JSON.stringify(finalSolution),
       JSON.stringify(graderConfig),
       JSON.stringify(stageConfig),
       Number(xp_reward) || 100

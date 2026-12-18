@@ -5,6 +5,7 @@ import {
   STATIC_LESSONS,
   STATIC_MATERIALS
 } from './staticSeed.js';
+import { computeScratchStudentAnalytics } from '@shared/studentAnalytics.js';
 
 const STORE_KEY = 'scratchedu_static_db_v1';
 
@@ -357,9 +358,12 @@ export async function staticApiRequest(path, options = {}, token = '') {
       '-' +
       Date.now().toString(36).slice(-4);
     const starter = { blocks: { languageVersion: 0, blocks: [{ type: 'event_whenflagclicked', x: 40, y: 40 }] } };
+    const finalSlug = body.slug || slug;
+    const finalStarter = body.starterBlocks || starter;
+    const finalSolution = body.solutionBlocks || finalStarter;
     const newEx = {
       id: newId,
-      slug,
+      slug: finalSlug,
       title,
       module_key: body.module_key || 'du-an-thuc-hanh',
       module_name: body.module_name || 'Dự án thực hành & Dự án mẫu',
@@ -369,21 +373,22 @@ export async function staticApiRequest(path, options = {}, token = '') {
       description: String(body.description || '').trim(),
       requirements: Array.isArray(body.requirements) ? body.requirements : [],
       hints: Array.isArray(body.hints) ? body.hints : [],
-      starterBlocks: starter,
-      solutionBlocks: starter,
-      graderConfig: {
+      starterBlocks: finalStarter,
+      solutionBlocks: finalSolution,
+      graderConfig: body.graderConfig || {
         type: 'drawing',
         requiredBlocks: ['event_whenflagclicked'],
         maxBlocks: Number(body.maxBlocks) || 30,
         tests: [{ id: 'has_drawn', label: 'Có thực hiện lệnh vẽ trên sân khấu', check: 'segmentCountRange', min: 1, max: 1000 }]
       },
-      stageConfig: { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' },
+      stageConfig: body.stageConfig || { costume: 'cat', x: 0, y: 0, direction: 90, showGrid: true, gameMode: 'none' },
       xp_reward: Number(body.xp_reward) || 100,
-      order_index: 99
+      order_index: Number(body.order_index) || 99,
+      createdByAi: Boolean(body.createdByAi)
     };
     store.customExercises.push(newEx);
     saveStore(store);
-    return { id: newId, slug };
+    return { id: newId, slug: finalSlug };
   }
 
   const exSubmitMatch = pathname.match(/^\/api\/exercises\/(\d+)\/submit$/);
@@ -664,6 +669,18 @@ export async function staticApiRequest(path, options = {}, token = '') {
     store.users = store.users.filter((u) => u.id !== teacherId);
     saveStore(store);
     return { ok: true, message: `Đã xóa tài khoản giáo viên @${t.username}.` };
+  }
+
+  if (pathname === '/api/teacher/analytics' && method === 'GET') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới xem được phân tích tuyển chọn.');
+    const analytics = computeScratchStudentAnalytics({
+      users: store.users || [],
+      submissions: store.submissions || [],
+      lessonProgress: store.lessonProgress || [],
+      exercises: getAllExercises(store),
+      gradeFilter: url.searchParams.get('grade') || 'all'
+    });
+    return { analytics };
   }
 
   throw new Error(`Endpoint không tồn tại trong chế độ tĩnh: ${pathname}`);

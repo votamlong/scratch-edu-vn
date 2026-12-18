@@ -2,6 +2,11 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import db from '../db/database.js';
 import { requireAuth, requireTeacher } from '../middleware/auth.js';
+import { computeScratchStudentAnalytics } from '../../../shared/studentAnalytics.js';
+import {
+  generateScratchExerciseWithGemini,
+  analyzeScratchSelectionWithGemini
+} from '../../../shared/scratchGeminiAi.js';
 
 const router = express.Router();
 
@@ -226,6 +231,72 @@ router.delete('/teachers/:id', (req, res) => {
   }
   db.prepare('DELETE FROM users WHERE id = ?').run(teacherId);
   res.json({ ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` });
+});
+
+function computeLocalScratchAnalytics(gradeFilter = 'all') {
+  const users = db.prepare("SELECT id, username, full_name, role, grade, class_name, xp, badges FROM users WHERE role = 'student'").all().map((u) => ({
+    ...u,
+    badges: JSON.parse(u.badges || '[]')
+  }));
+  const submissions = db.prepare('SELECT id, user_id, exercise_id, score, passed, block_count, created_at FROM submissions').all();
+  const lessonProgress = db.prepare('SELECT user_id, lesson_id, completed FROM lesson_progress').all();
+  const exercises = db.prepare('SELECT id, slug, title, topic, grade, level FROM exercises').all();
+  return computeScratchStudentAnalytics({
+    users,
+    submissions,
+    lessonProgress,
+    exercises,
+    gradeFilter: gradeFilter || 'all'
+  });
+}
+
+router.get('/analytics', (req, res) => {
+  const analytics = computeLocalScratchAnalytics(req.query.grade || 'all');
+  res.json({ analytics });
+});
+
+router.post('/ai/generate-problem', async (req, res) => {
+  const body = req.body || {};
+  const effectiveKey = String(body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!effectiveKey) {
+    return res.status(400).json({ error: 'Vui lòng nhập Gemini API Key để tạo bài tập Scratch bằng AI.' });
+  }
+  try {
+    const result = await generateScratchExerciseWithGemini({
+      apiKey: effectiveKey,
+      model: body.model || 'gemini-4-hydrogen',
+      mode: body.mode || 'drawing',
+      grade: Number(body.grade || 7),
+      level: body.level || 'kha',
+      topic: body.topic || 'Vẽ hình',
+      focusSkills: body.focusSkills || '',
+      customInstructions: body.customInstructions || ''
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Lỗi khi gọi Gemini AI soạn bài Scratch.' });
+  }
+});
+
+router.post('/ai/analyze-students', async (req, res) => {
+  const body = req.body || {};
+  const effectiveKey = String(body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!effectiveKey) {
+    return res.status(400).json({ error: 'Vui lòng nhập Gemini API Key để chạy cố vấn AI.' });
+  }
+  try {
+    const analytics = computeLocalScratchAnalytics(body.grade || 'all');
+    const result = await analyzeScratchSelectionWithGemini({
+      apiKey: effectiveKey,
+      model: body.model || 'gemini-4-hydrogen',
+      analytics,
+      targetExam: body.targetExam || 'Đội tuyển Tin học trẻ THCS Bảng A/B (Scratch)',
+      gradeFilter: body.grade || 'all'
+    });
+    return res.json({ ...result, analytics });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Lỗi khi gọi Gemini AI phân tích học sinh.' });
+  }
 });
 
 export default router;

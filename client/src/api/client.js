@@ -1,4 +1,8 @@
 import { staticApiRequest } from './staticStore.js';
+import {
+  generateScratchExerciseWithGemini,
+  analyzeScratchSelectionWithGemini
+} from '@shared/scratchGeminiAi.js';
 
 const TOKEN_KEY = 'scratch_edu_token';
 const CLOUD_WORKER_URL = 'https://scratch-edu-vn.votamlong.workers.dev';
@@ -22,13 +26,27 @@ let backendState = {
   liveDb: !IS_STATIC_HOST,
   mode: IS_STATIC_HOST ? 'checking' : 'local-sqlite',
   repo: null,
+  hasServerGeminiKey: false,
   apiBase: ''
 };
 let initPromise = null;
 
 export async function initBackendMode() {
   if (!IS_STATIC_HOST) {
-    backendState = { initialized: true, liveDb: true, mode: 'local-sqlite', repo: null, apiBase: '' };
+    try {
+      const res = await fetch('/api/health');
+      const data = res.ok ? await res.json() : {};
+      backendState = {
+        initialized: true,
+        liveDb: true,
+        mode: 'local-sqlite',
+        repo: null,
+        hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
+        apiBase: ''
+      };
+    } catch {
+      backendState = { initialized: true, liveDb: true, mode: 'local-sqlite', repo: null, hasServerGeminiKey: false, apiBase: '' };
+    }
     return backendState;
   }
   if (initPromise) return initPromise;
@@ -51,6 +69,7 @@ export async function initBackendMode() {
               liveDb: true,
               mode: data.mode || 'cloudflare-d1',
               repo: data.repo || null,
+              hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
               apiBase: base
             };
             return backendState;
@@ -60,6 +79,7 @@ export async function initBackendMode() {
             liveDb: false,
             mode: 'static-fallback',
             repo: null,
+            hasServerGeminiKey: Boolean(data?.hasServerGeminiKey),
             apiBase: base
           };
           return backendState;
@@ -74,6 +94,7 @@ export async function initBackendMode() {
       liveDb: false,
       mode: host.endsWith('.github.io') ? 'github-pages-static' : 'static-fallback',
       repo: null,
+      hasServerGeminiKey: false,
       apiBase: ''
     };
     return backendState;
@@ -104,6 +125,23 @@ export async function apiRequest(path, options = {}) {
   const token = getStoredToken();
 
   if (isStaticMode()) {
+    const urlObj = new URL(path, 'http://local');
+    if (urlObj.pathname === '/api/teacher/ai/generate-problem' && (options.method || 'GET').toUpperCase() === 'POST') {
+      const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
+      return generateScratchExerciseWithGemini(payload);
+    }
+    if (urlObj.pathname === '/api/teacher/ai/analyze-students' && (options.method || 'GET').toUpperCase() === 'POST') {
+      const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
+      const { analytics } = await staticApiRequest(`/api/teacher/analytics?grade=${payload.grade || 'all'}`, { method: 'GET' }, token);
+      const res = await analyzeScratchSelectionWithGemini({
+        apiKey: payload.apiKey,
+        model: payload.model,
+        analytics,
+        targetExam: payload.targetExam,
+        gradeFilter: payload.grade || 'all'
+      });
+      return { ...res, analytics };
+    }
     return staticApiRequest(path, options, token);
   }
 

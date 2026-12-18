@@ -12,11 +12,14 @@ import {
   FolderPlus,
   KeyRound,
   ShieldCheck,
-  UserPlus
+  Trophy,
+  UserPlus,
+  Wand2
 } from 'lucide-react';
 import { apiRequest, exportCsvBlob } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
+import TeacherAiPanel from '../components/TeacherAiPanel.jsx';
 
 export default function TeacherDashboardPage() {
   const { user, backendInfo, loading: authLoading } = useAuth();
@@ -290,6 +293,8 @@ export default function TeacherDashboardPage() {
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'students', label: 'Danh sách Học sinh', icon: Users },
+          { id: 'selection', label: 'Tuyển chọn & Tiến bộ', icon: Trophy },
+          { id: 'ai-author', label: 'AI Gemini Soạn Đề', icon: Wand2 },
           { id: 'submissions', label: 'Bảng điểm Tự chấm', icon: BarChart3 },
           { id: 'exercises', label: 'Quản lý Bài tập', icon: ClipboardList },
           { id: 'materials', label: 'Nạp tài liệu PDF / HTML / SB3', icon: FolderPlus },
@@ -361,6 +366,18 @@ export default function TeacherDashboardPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* AI Gemini Authoring & Tin hoc tre Selection */}
+      {(tab === 'selection' || tab === 'ai-author') && (
+        <TeacherAiPanel
+          mode={tab}
+          backendInfo={backendInfo}
+          gradeFilter={gradeFilter}
+          onSwitchMode={(nextTab) => setTab(nextTab)}
+          onExercisePublished={loadData}
+          onNotice={(msg) => setStatusMsg(msg)}
+        />
       )}
 
       {/* Tab 2: Submissions */}
