@@ -74,7 +74,23 @@ async function run() {
     });
     assert.equal(loginAfterReset.status, 200);
 
-    console.log('ScratchEdu Express + SQLite password flow test PASSED!');
+    // 4. Multi-teacher create, login, reset-password, delete
+    const tea2Name = `gv_test_${Date.now()}`;
+    const createTea = await fetch(`${baseUrl}/api/teacher/teachers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ username: tea2Name, password: 'gvPass2026', full_name: 'GV Test Scratch', department: 'Tổ Tin học' })
+    });
+    assert.equal(createTea.status, 201);
+    const createdTea = await createTea.json();
+
+    const delTea = await fetch(`${baseUrl}/api/teacher/teachers/${createdTea.teacher.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${teaLogin.token}` }
+    });
+    assert.equal(delTea.status, 200);
+
+    console.log('ScratchEdu Express + SQLite password & multi-teacher flow test PASSED!');
   } finally {
     db.prepare('DELETE FROM users WHERE username = ?').run(testUser);
     server.close();

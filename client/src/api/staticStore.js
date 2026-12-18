@@ -585,5 +585,86 @@ export async function staticApiRequest(path, options = {}, token = '') {
     return { message: `Đã đặt lại mật khẩu cho học sinh ${st.full_name} (${st.username}).` };
   }
 
+  if (pathname === '/api/teacher/teachers' && method === 'GET') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới xem được danh sách giáo viên.');
+    const teachers = store.users
+      .filter((u) => u.role === 'teacher')
+      .map((t) => ({
+        id: t.id,
+        username: t.username,
+        full_name: t.full_name,
+        class_name: t.class_name || 'Tổ Tin học THCS',
+        role: 'teacher',
+        created_at: t.created_at || null
+      }));
+    return { teachers };
+  }
+
+  if (pathname === '/api/teacher/teachers' && method === 'POST') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền thêm tài khoản giáo viên.');
+    const cleanUser = String(body.username || '').trim().toLowerCase();
+    const cleanName = String(body.full_name || body.fullName || '').trim();
+    const cleanDept = String(body.department || body.class_name || 'Tổ Tin học THCS').trim();
+    if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+      throw new Error('Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).');
+    }
+    if (!cleanName || cleanName.length < 2) throw new Error('Vui lòng nhập đầy đủ Họ và tên giáo viên.');
+    if (!body.password || String(body.password).length < 4) throw new Error('Mật khẩu khởi tạo phải có ít nhất 4 ký tự.');
+    if (store.users.some((u) => u.username === cleanUser)) throw new Error('Tên đăng nhập này đã tồn tại.');
+
+    const newTeacher = {
+      id: Math.max(0, ...store.users.map((u) => u.id)) + 1,
+      username: cleanUser,
+      password: String(body.password),
+      full_name: cleanName,
+      role: 'teacher',
+      grade: 9,
+      class_name: cleanDept,
+      xp: 0,
+      badges: ['teacher_pro'],
+      created_at: new Date().toISOString()
+    };
+    store.users.push(newTeacher);
+    saveStore(store);
+    return {
+      message: `Đã tạo tài khoản giáo viên ${newTeacher.full_name} (@${newTeacher.username}).`,
+      teacher: {
+        id: newTeacher.id,
+        username: newTeacher.username,
+        full_name: newTeacher.full_name,
+        class_name: newTeacher.class_name,
+        role: 'teacher',
+        created_at: newTeacher.created_at
+      }
+    };
+  }
+
+  const resetTeaPwMatch = pathname.match(/^\/api\/teacher\/teachers\/(\d+)\/reset-password$/);
+  if (resetTeaPwMatch && method === 'POST') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền đặt lại mật khẩu.');
+    const teacherId = Number(resetTeaPwMatch[1]);
+    if (!body.newPassword || String(body.newPassword).length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự.');
+    }
+    const t = store.users.find((u) => u.id === teacherId && u.role === 'teacher');
+    if (!t) throw new Error('Không tìm thấy tài khoản giáo viên.');
+    t.password = String(body.newPassword);
+    saveStore(store);
+    return { message: `Đã đặt lại mật khẩu cho giáo viên ${t.full_name} (${t.username}).` };
+  }
+
+  const delTeaMatch = pathname.match(/^\/api\/teacher\/teachers\/(\d+)$/);
+  if (delTeaMatch && method === 'DELETE') {
+    if (!user || user.role !== 'teacher') throw new Error('Chỉ giáo viên mới có quyền xóa tài khoản giáo viên.');
+    const teacherId = Number(delTeaMatch[1]);
+    if (teacherId === user.id) throw new Error('Không thể tự xóa tài khoản đang đăng nhập.');
+    const t = store.users.find((u) => u.id === teacherId && u.role === 'teacher');
+    if (!t) throw new Error('Không tìm thấy tài khoản giáo viên.');
+    if (t.username === 'giaovien') throw new Error('Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).');
+    store.users = store.users.filter((u) => u.id !== teacherId);
+    saveStore(store);
+    return { ok: true, message: `Đã xóa tài khoản giáo viên @${t.username}.` };
+  }
+
   throw new Error(`Endpoint không tồn tại trong chế độ tĩnh: ${pathname}`);
 }

@@ -6,7 +6,7 @@ import { apiRequest } from '../api/client.js';
  * Hộp thoại Đổi mật khẩu cho Giáo viên & Học sinh,
  * hoặc Đặt lại mật khẩu cho Học sinh khi Giáo viên thao tác.
  */
-export default function ChangePasswordModal({ open, onClose, targetStudent = null, onSuccess }) {
+export default function ChangePasswordModal({ open, onClose, targetStudent = null, targetAccount = null, onSuccess }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -17,7 +17,9 @@ export default function ChangePasswordModal({ open, onClose, targetStudent = nul
 
   if (!open) return null;
 
-  const isResetMode = Boolean(targetStudent);
+  const targetUser = targetAccount || targetStudent;
+  const isResetMode = Boolean(targetUser);
+  const isTeacherReset = targetUser?.role === 'teacher';
 
   const handleClose = () => {
     setCurrentPassword('');
@@ -49,10 +51,15 @@ export default function ChangePasswordModal({ open, onClose, targetStudent = nul
     setBusy(true);
     try {
       const res = isResetMode
-        ? await apiRequest(`/api/teacher/students/${targetStudent.id}/reset-password`, {
-            method: 'POST',
-            body: JSON.stringify({ newPassword })
-          })
+        ? await apiRequest(
+            isTeacherReset
+              ? `/api/teacher/teachers/${targetUser.id}/reset-password`
+              : `/api/teacher/students/${targetUser.id}/reset-password`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ newPassword })
+            }
+          )
         : await apiRequest('/api/auth/change-password', {
             method: 'POST',
             body: JSON.stringify({ currentPassword, newPassword })
@@ -81,11 +88,15 @@ export default function ChangePasswordModal({ open, onClose, targetStudent = nul
             </div>
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900">
-                {isResetMode ? 'Đặt lại mật khẩu Học sinh' : 'Đổi mật khẩu tài khoản'}
+                {isResetMode
+                  ? isTeacherReset
+                    ? 'Đặt lại mật khẩu Giáo viên'
+                    : 'Đặt lại mật khẩu Học sinh'
+                  : 'Đổi mật khẩu tài khoản'}
               </h2>
               <p className="text-xs text-slate-500">
                 {isResetMode
-                  ? `${targetStudent.full_name} (@${targetStudent.username})`
+                  ? `${targetUser.full_name} (@${targetUser.username})`
                   : 'Nhập mật khẩu hiện tại và mật khẩu mới (tối thiểu 4 ký tự)'}
               </p>
             </div>

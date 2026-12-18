@@ -193,6 +193,39 @@ async function run() {
     );
     assert.equal(stuResetLogin.status, 200);
 
+    // 6. Multi-teacher management on GitHub Live DB
+    const createTea = await worker.fetch(
+      new Request('https://scratch-edu-vn.votamlong.workers.dev/api/teacher/teachers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+        body: JSON.stringify({ username: 'gv_tuan', password: 'gvTuan2026', full_name: 'Thầy Nguyễn Anh Tuấn', department: 'Tổ Tin học' })
+      }),
+      env
+    );
+    assert.equal(createTea.status, 201);
+    const createdTea = await createTea.json();
+
+    const loginTea2 = await (
+      await worker.fetch(
+        new Request('https://scratch-edu-vn.votamlong.workers.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'gv_tuan', password: 'gvTuan2026' })
+        }),
+        env
+      )
+    ).json();
+    assert.equal(loginTea2.user.role, 'teacher');
+
+    const delTea = await worker.fetch(
+      new Request(`https://scratch-edu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${teaLogin.token}` }
+      }),
+      env
+    );
+    assert.equal(delTea.status, 200);
+
     // Silence unused imports lint if needed
     assert.equal(typeof handleGithubDbApi, 'function');
     assert.ok(encoder && decoder);

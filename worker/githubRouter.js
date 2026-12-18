@@ -748,5 +748,125 @@ export async function handleGithubDbApi({
     return jsonResponse({ message: `Đã đặt lại mật khẩu cho học sinh ${info.full_name} (${info.username}).` }, 200, request);
   }
 
+  // TEACHER: MULTI-TEACHER ACCOUNT MANAGEMENT
+  if (pathname === '/api/teacher/teachers' && method === 'GET') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới xem được danh sách giáo viên.' }, 403, request);
+    }
+    const { db } = await gh.readDb();
+    const teachers = (db.users || [])
+      .filter((u) => u.role === 'teacher')
+      .map((t) => ({
+        id: t.id,
+        username: t.username,
+        full_name: t.full_name,
+        class_name: t.class_name || 'Tổ Tin học THCS',
+        role: 'teacher',
+        created_at: t.created_at
+      }));
+    return jsonResponse({ teachers }, 200, request);
+  }
+
+  if (pathname === '/api/teacher/teachers' && method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền thêm tài khoản giáo viên.' }, 403, request);
+    }
+    const { username, password, full_name, fullName, department, class_name } = await request.json();
+    const cleanUser = String(username || '').trim().toLowerCase();
+    const cleanName = String(full_name || fullName || '').trim();
+    const cleanDept = String(department || class_name || 'Tổ Tin học THCS').trim();
+
+    if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+      return jsonResponse({ error: 'Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).' }, 400, request);
+    }
+    if (!cleanName || cleanName.length < 2) {
+      return jsonResponse({ error: 'Vui lòng nhập đầy đủ Họ và tên giáo viên.' }, 400, request);
+    }
+    if (!password || String(password).length < 4) {
+      return jsonResponse({ error: 'Mật khẩu khởi tạo phải có ít nhất 4 ký tự.' }, 400, request);
+    }
+    const passwordHash = await hashPassword(String(password));
+    const { result: outcome } = await gh.mutateDb((db) => {
+      if ((db.users || []).some((u) => u.username === cleanUser)) {
+        return { conflict: true };
+      }
+      const nextId = (db.users || []).reduce((m, u) => Math.max(m, Number(u.id) || 0), 0) + 1;
+      const newTeacher = {
+        id: nextId,
+        username: cleanUser,
+        passwordHash,
+        full_name: cleanName,
+        role: 'teacher',
+        grade: 9,
+        class_name: cleanDept,
+        xp: 0,
+        badges: ['teacher_pro'],
+        created_at: new Date().toISOString()
+      };
+      db.users.push(newTeacher);
+      return {
+        conflict: false,
+        teacher: {
+          id: newTeacher.id,
+          username: newTeacher.username,
+          full_name: newTeacher.full_name,
+          class_name: newTeacher.class_name,
+          role: 'teacher',
+          created_at: newTeacher.created_at
+        }
+      };
+    }, `Teacher ${authUser.username} created teacher ${cleanUser}`);
+
+    if (outcome.conflict) return jsonResponse({ error: 'Tên đăng nhập này đã tồn tại.' }, 409, request);
+    return jsonResponse(
+      { message: `Đã tạo tài khoản giáo viên ${outcome.teacher.full_name} (@${outcome.teacher.username}).`, teacher: outcome.teacher },
+      201,
+      request
+    );
+  }
+
+  const resetTeaPwMatch = pathname.match(/^\/api\/teacher\/teachers\/(\d+)\/reset-password$/);
+  if (resetTeaPwMatch && method === 'POST') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền đặt lại mật khẩu.' }, 403, request);
+    }
+    const teacherId = Number(resetTeaPwMatch[1]);
+    const { newPassword } = await request.json();
+    if (!newPassword || String(newPassword).length < 4) {
+      return jsonResponse({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' }, 400, request);
+    }
+    const nextHash = await hashPassword(String(newPassword));
+    const { result: info } = await gh.mutateDb((db) => {
+      const t = (db.users || []).find((u) => u.id === teacherId && u.role === 'teacher');
+      if (!t) return null;
+      t.passwordHash = nextHash;
+      return { full_name: t.full_name, username: t.username };
+    }, `Teacher ${authUser.username} reset password for teacher #${teacherId}`);
+
+    if (!info) return jsonResponse({ error: 'Không tìm thấy tài khoản giáo viên.' }, 404, request);
+    return jsonResponse({ message: `Đã đặt lại mật khẩu cho giáo viên ${info.full_name} (${info.username}).` }, 200, request);
+  }
+
+  const delTeaMatch = pathname.match(/^\/api\/teacher\/teachers\/(\d+)$/);
+  if (delTeaMatch && method === 'DELETE') {
+    if (!authUser || authUser.role !== 'teacher') {
+      return jsonResponse({ error: 'Chỉ giáo viên mới có quyền xóa tài khoản giáo viên.' }, 403, request);
+    }
+    const teacherId = Number(delTeaMatch[1]);
+    if (teacherId === authUser.id) {
+      return jsonResponse({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' }, 400, request);
+    }
+    const { result: delOutcome } = await gh.mutateDb((db) => {
+      const t = (db.users || []).find((u) => u.id === teacherId && u.role === 'teacher');
+      if (!t) return { error: 'Không tìm thấy tài khoản giáo viên.', status: 404 };
+      if (t.username === 'giaovien') return { error: 'Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).', status: 400 };
+      db.users = db.users.filter((u) => u.id !== teacherId);
+      return { ok: true, username: t.username };
+    }, `Teacher ${authUser.username} deleted teacher #${teacherId}`);
+
+    if (delOutcome.error) return jsonResponse({ error: delOutcome.error }, delOutcome.status, request);
+    return jsonResponse({ ok: true, message: `Đã xóa tài khoản giáo viên @${delOutcome.username}.` }, 200, request);
+  }
+
   return jsonResponse({ error: 'API endpoint not found' }, 404, request);
 }

@@ -147,4 +147,85 @@ router.post('/students/:id/reset-password', (req, res) => {
   res.json({ message: `Đã đặt lại mật khẩu cho học sinh ${student.full_name} (${student.username}).` });
 });
 
+router.get('/teachers', (_req, res) => {
+  const rows = db
+    .prepare("SELECT id, username, full_name, class_name, created_at FROM users WHERE role = 'teacher' ORDER BY id ASC")
+    .all();
+  res.json({
+    teachers: rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      full_name: r.full_name,
+      class_name: r.class_name || 'Tổ Tin học THCS',
+      role: 'teacher',
+      created_at: r.created_at
+    }))
+  });
+});
+
+router.post('/teachers', (req, res) => {
+  const { username, password, full_name, fullName, department, class_name } = req.body || {};
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const cleanName = String(full_name || fullName || '').trim();
+  const cleanDept = String(department || class_name || 'Tổ Tin học THCS').trim();
+
+  if (!cleanUser || cleanUser.length < 3 || !/^[a-z0-9_.-]+$/.test(cleanUser)) {
+    return res.status(400).json({ error: 'Tên đăng nhập giáo viên tối thiểu 3 ký tự (chữ không dấu, số, _ . -).' });
+  }
+  if (!cleanName || cleanName.length < 2) {
+    return res.status(400).json({ error: 'Vui lòng nhập đầy đủ Họ và tên giáo viên.' });
+  }
+  if (!password || String(password).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu khởi tạo phải có ít nhất 4 ký tự.' });
+  }
+  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(cleanUser);
+  if (existing) {
+    return res.status(409).json({ error: 'Tên đăng nhập này đã tồn tại.' });
+  }
+  const hash = bcrypt.hashSync(String(password), 10);
+  const ins = db
+    .prepare(
+      "INSERT INTO users (username, password_hash, full_name, role, grade, class_name, xp, badges) VALUES (?, ?, ?, 'teacher', 9, ?, 0, ?)"
+    )
+    .run(cleanUser, hash, cleanName, cleanDept, JSON.stringify(['teacher_pro']));
+  const created = db
+    .prepare('SELECT id, username, full_name, class_name, created_at FROM users WHERE id = ?')
+    .get(Number(ins.lastInsertRowid));
+  res.status(201).json({
+    message: `Đã tạo tài khoản giáo viên ${created.full_name} (@${created.username}).`,
+    teacher: { ...created, role: 'teacher' }
+  });
+});
+
+router.post('/teachers/:id/reset-password', (req, res) => {
+  const teacherId = Number(req.params.id);
+  const { newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 4) {
+    return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' });
+  }
+  const target = db.prepare('SELECT id, full_name, username, role FROM users WHERE id = ?').get(teacherId);
+  if (!target || target.role !== 'teacher') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản giáo viên.' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(nextHash, teacherId);
+  res.json({ message: `Đã đặt lại mật khẩu cho giáo viên ${target.full_name} (${target.username}).` });
+});
+
+router.delete('/teachers/:id', (req, res) => {
+  const teacherId = Number(req.params.id);
+  if (teacherId === req.user.id) {
+    return res.status(400).json({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' });
+  }
+  const target = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(teacherId);
+  if (!target || target.role !== 'teacher') {
+    return res.status(404).json({ error: 'Không tìm thấy tài khoản giáo viên.' });
+  }
+  if (target.username === 'giaovien') {
+    return res.status(400).json({ error: 'Không thể xóa tài khoản giáo viên quản trị gốc (giaovien).' });
+  }
+  db.prepare('DELETE FROM users WHERE id = ?').run(teacherId);
+  res.json({ ok: true, message: `Đã xóa tài khoản giáo viên @${target.username}.` });
+});
+
 export default router;

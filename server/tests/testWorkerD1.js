@@ -120,6 +120,38 @@ async function run() {
     env
   );
   assert.equal(loginReset.status, 200);
+
+  // 5. Multi-teacher management on D1
+  const createTea = await worker.fetch(
+    new Request('https://scratch-edu-vn.votamlong.workers.dev/api/teacher/teachers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ username: 'gv_thao', password: 'gvThao2026', full_name: 'Cô Lê Thu Thảo', department: 'Tổ Tin học' })
+    }),
+    env
+  );
+  assert.equal(createTea.status, 201);
+  const createdTea = await createTea.json();
+
+  const resetTea = await worker.fetch(
+    new Request(`https://scratch-edu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${teaLogin.token}` },
+      body: JSON.stringify({ newPassword: 'gvThaoReset' })
+    }),
+    env
+  );
+  assert.equal(resetTea.status, 200);
+
+  const delTea = await worker.fetch(
+    new Request(`https://scratch-edu-vn.votamlong.workers.dev/api/teacher/teachers/${createdTea.teacher.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${teaLogin.token}` }
+    }),
+    env
+  );
+  assert.equal(delTea.status, 200);
+
   console.log('ScratchEdu Cloudflare Worker + D1 test PASSED:', found);
 }
 
