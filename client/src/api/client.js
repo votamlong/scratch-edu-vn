@@ -124,13 +124,15 @@ export async function apiRequest(path, options = {}) {
   await initBackendMode();
   const token = getStoredToken();
 
+  const urlObj = new URL(path, 'http://local');
+  const methodUpper = (options.method || 'GET').toUpperCase();
+
   if (isStaticMode()) {
-    const urlObj = new URL(path, 'http://local');
-    if (urlObj.pathname === '/api/teacher/ai/generate-problem' && (options.method || 'GET').toUpperCase() === 'POST') {
+    if (urlObj.pathname === '/api/teacher/ai/generate-problem' && methodUpper === 'POST') {
       const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
       return generateScratchExerciseWithGemini(payload);
     }
-    if (urlObj.pathname === '/api/teacher/ai/analyze-students' && (options.method || 'GET').toUpperCase() === 'POST') {
+    if (urlObj.pathname === '/api/teacher/ai/analyze-students' && methodUpper === 'POST') {
       const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
       const { analytics } = await staticApiRequest(`/api/teacher/analytics?grade=${payload.grade || 'all'}`, { method: 'GET' }, token);
       const res = await analyzeScratchSelectionWithGemini({
@@ -143,6 +145,41 @@ export async function apiRequest(path, options = {}) {
       return { ...res, analytics };
     }
     return staticApiRequest(path, options, token);
+  }
+
+  // Call Gemini directly from the teacher's browser whenever a client API key is provided
+  // so Cloudflare edge POPs in unsupported regions (e.g. HKG) never trigger geo-blocks.
+  if (urlObj.pathname === '/api/teacher/ai/generate-problem' && methodUpper === 'POST') {
+    const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
+    if (String(payload?.apiKey || '').trim()) {
+      try {
+        return await generateScratchExerciseWithGemini(payload);
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isNetworkErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(msg);
+        if (!isNetworkErr || !backendState.hasServerGeminiKey) throw err;
+      }
+    }
+  }
+  if (urlObj.pathname === '/api/teacher/ai/analyze-students' && methodUpper === 'POST') {
+    const payload = typeof options.body === 'string' ? JSON.parse(options.body) : {};
+    if (String(payload?.apiKey || '').trim()) {
+      const { analytics } = await apiRequest(`/api/teacher/analytics?grade=${payload.grade || 'all'}`, { method: 'GET' });
+      try {
+        const res = await analyzeScratchSelectionWithGemini({
+          apiKey: payload.apiKey,
+          model: payload.model,
+          analytics,
+          targetExam: payload.targetExam,
+          gradeFilter: payload.grade || 'all'
+        });
+        return { ...res, analytics };
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isNetworkErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(msg);
+        if (!isNetworkErr || !backendState.hasServerGeminiKey) throw err;
+      }
+    }
   }
 
   const headers = { ...(options.headers || {}) };
