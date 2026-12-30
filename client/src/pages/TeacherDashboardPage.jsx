@@ -96,6 +96,32 @@ export default function TeacherDashboardPage() {
     }
   }, [user, gradeFilter]);
 
+  const customExercisesCount = useMemo(
+    () => exercises.filter((ex) => isScratchCustomExercise(ex)).length,
+    [exercises]
+  );
+
+  const visibleExercises = useMemo(() => {
+    const q = exQuery.trim().toLowerCase();
+    return [...exercises]
+      .sort((a, b) => {
+        const aC = isScratchCustomExercise(a) ? 1 : 0;
+        const bC = isScratchCustomExercise(b) ? 1 : 0;
+        if (aC !== bC) return bC - aC;
+        if (aC && bC) return Number(b.id || 0) - Number(a.id || 0);
+        return (a.order_index || 99) - (b.order_index || 99) || Number(a.id || 0) - Number(b.id || 0);
+      })
+      .filter((ex) => {
+        if (exFilter === 'custom' && !isScratchCustomExercise(ex)) return false;
+        if (exFilter === 'seed' && isScratchCustomExercise(ex)) return false;
+        if (!q) return true;
+        return (
+          String(ex.title || '').toLowerCase().includes(q) ||
+          String(ex.slug || '').toLowerCase().includes(q)
+        );
+      });
+  }, [exercises, exFilter, exQuery]);
+
   if (authLoading) return <div className="p-16 text-center text-slate-500">Đang tải trang quản trị...</div>;
   if (!user || user.role !== 'teacher') return <Navigate to="/dang-nhap" replace />;
 
@@ -138,32 +164,6 @@ export default function TeacherDashboardPage() {
       setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 2200);
     }
   };
-
-  const customExercisesCount = useMemo(
-    () => exercises.filter((ex) => isScratchCustomExercise(ex)).length,
-    [exercises]
-  );
-
-  const visibleExercises = useMemo(() => {
-    const q = exQuery.trim().toLowerCase();
-    return [...exercises]
-      .sort((a, b) => {
-        const aC = isScratchCustomExercise(a) ? 1 : 0;
-        const bC = isScratchCustomExercise(b) ? 1 : 0;
-        if (aC !== bC) return bC - aC;
-        if (aC && bC) return Number(b.id || 0) - Number(a.id || 0);
-        return (a.order_index || 99) - (b.order_index || 99) || Number(a.id || 0) - Number(b.id || 0);
-      })
-      .filter((ex) => {
-        if (exFilter === 'custom' && !isScratchCustomExercise(ex)) return false;
-        if (exFilter === 'seed' && isScratchCustomExercise(ex)) return false;
-        if (!q) return true;
-        return (
-          String(ex.title || '').toLowerCase().includes(q) ||
-          String(ex.slug || '').toLowerCase().includes(q)
-        );
-      });
-  }, [exercises, exFilter, exQuery]);
 
   const handleDeleteExercise = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa bài tập này không?')) return;
