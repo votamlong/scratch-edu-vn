@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Blocks, CheckCircle2, Filter, Sparkles, Trophy, PlusCircle } from 'lucide-react';
 import { apiRequest } from '../api/client.js';
+import { isScratchCustomExercise } from '../utils/exerciseLinks.js';
 
 const LEVEL_MAP = {
   'co-ban': { label: 'Cơ bản', cls: 'bg-emerald-100 text-emerald-700' },
@@ -13,6 +14,7 @@ export default function PracticeListPage() {
   const [grade, setGrade] = useState('all');
   const [level, setLevel] = useState('all');
   const [topic, setTopic] = useState('all');
+  const [aiOnly, setAiOnly] = useState(false);
   const [exercises, setExercises] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -24,9 +26,19 @@ export default function PracticeListPage() {
 
     setLoading(true);
     apiRequest(`/api/exercises?${q.toString()}`)
-      .then((d) => setExercises(d.exercises || []))
+      .then((d) => {
+        let list = [...(d.exercises || [])];
+        if (aiOnly) list = list.filter((e) => isScratchCustomExercise(e));
+        list.sort((a, b) => {
+          const aC = isScratchCustomExercise(a) ? 1 : 0;
+          const bC = isScratchCustomExercise(b) ? 1 : 0;
+          if (aC !== bC) return bC - aC;
+          return 0;
+        });
+        setExercises(list);
+      })
       .finally(() => setLoading(false));
-  }, [grade, level, topic]);
+  }, [grade, level, topic, aiOnly]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
@@ -91,6 +103,16 @@ export default function PracticeListPage() {
             <option value="Game">Game tương tác</option>
             <option value="Ôn thi Tin học trẻ">Ôn thi Tin học trẻ</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => setAiOnly((v) => !v)}
+            className={`px-3 py-1.5 rounded-xl text-sm font-bold transition ${
+              aiOnly ? 'bg-[#4C97FF] text-white shadow-sm' : 'bg-indigo-50 text-[#4C97FF] hover:bg-indigo-100'
+            }`}
+          >
+            {aiOnly ? '✓ Đang lọc Bài GV / AI' : '🤖 Bài GV / AI giao'}
+          </button>
         </div>
       </div>
 
@@ -118,9 +140,9 @@ export default function PracticeListPage() {
                     <span className="text-xs font-bold bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded-full">
                       Lớp {ex.grade}
                     </span>
-                    {(ex.createdByAi || String(ex.slug || '').startsWith('ai-')) && (
+                    {isScratchCustomExercise(ex) && (
                       <span className="text-[11px] font-bold bg-indigo-100 text-[#4C97FF] px-2 py-0.5 rounded-full">
-                        GV / AI Gemini
+                        🤖 GV / AI giao
                       </span>
                     )}
                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${lvl.cls}`}>

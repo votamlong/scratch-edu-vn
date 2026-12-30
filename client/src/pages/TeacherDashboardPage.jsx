@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
   Users,
@@ -14,12 +14,17 @@ import {
   ShieldCheck,
   Trophy,
   UserPlus,
-  Wand2
+  Wand2,
+  Link2,
+  Copy,
+  Check,
+  ExternalLink
 } from 'lucide-react';
 import { apiRequest, exportCsvBlob } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import TeacherAiPanel from '../components/TeacherAiPanel.jsx';
+import { buildScratchExerciseLinks, copyTextToClipboard, isScratchCustomExercise } from '../utils/exerciseLinks.js';
 
 export default function TeacherDashboardPage() {
   const { user, backendInfo, loading: authLoading } = useAuth();
@@ -33,6 +38,10 @@ export default function TeacherDashboardPage() {
   const [teachers, setTeachers] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [exercises, setExercises] = useState([]);
+  const [exFilter, setExFilter] = useState('all'); // 'all' | 'custom' | 'seed'
+  const [exQuery, setExQuery] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
+  const [lastCreatedExercise, setLastCreatedExercise] = useState(null);
   const [folders, setFolders] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [teacherForm, setTeacherForm] = useState({
@@ -103,8 +112,9 @@ export default function TeacherDashboardPage() {
   const handleCreateExercise = async (e) => {
     e.preventDefault();
     setStatusMsg('');
+    setLastCreatedExercise(null);
     try {
-      await apiRequest('/api/exercises', {
+      const res = await apiRequest('/api/exercises', {
         method: 'POST',
         body: JSON.stringify({
           ...exForm,
@@ -112,6 +122,7 @@ export default function TeacherDashboardPage() {
           hints: exForm.hintsText.split('\n').map((s) => s.trim()).filter(Boolean)
         })
       });
+      setLastCreatedExercise({ id: res.id, slug: res.slug, title: exForm.title });
       setStatusMsg('✅ Đã thêm bài tập mới thành công!');
       setExForm((f) => ({ ...f, title: '', description: '' }));
       await loadData();
@@ -119,6 +130,40 @@ export default function TeacherDashboardPage() {
       setStatusMsg(`❌ ${err.message}`);
     }
   };
+
+  const handleCopyLink = async (text, key) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 2200);
+    }
+  };
+
+  const customExercisesCount = useMemo(
+    () => exercises.filter((ex) => isScratchCustomExercise(ex)).length,
+    [exercises]
+  );
+
+  const visibleExercises = useMemo(() => {
+    const q = exQuery.trim().toLowerCase();
+    return [...exercises]
+      .sort((a, b) => {
+        const aC = isScratchCustomExercise(a) ? 1 : 0;
+        const bC = isScratchCustomExercise(b) ? 1 : 0;
+        if (aC !== bC) return bC - aC;
+        if (aC && bC) return Number(b.id || 0) - Number(a.id || 0);
+        return (a.order_index || 99) - (b.order_index || 99) || Number(a.id || 0) - Number(b.id || 0);
+      })
+      .filter((ex) => {
+        if (exFilter === 'custom' && !isScratchCustomExercise(ex)) return false;
+        if (exFilter === 'seed' && isScratchCustomExercise(ex)) return false;
+        if (!q) return true;
+        return (
+          String(ex.title || '').toLowerCase().includes(q) ||
+          String(ex.slug || '').toLowerCase().includes(q)
+        );
+      });
+  }, [exercises, exFilter, exQuery]);
 
   const handleDeleteExercise = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa bài tập này không?')) return;
@@ -374,8 +419,10 @@ export default function TeacherDashboardPage() {
           mode={tab}
           backendInfo={backendInfo}
           gradeFilter={gradeFilter}
+          exercises={exercises}
           onSwitchMode={(nextTab) => setTab(nextTab)}
           onExercisePublished={loadData}
+          onExerciseDeleted={loadData}
           onNotice={(msg) => setStatusMsg(msg)}
         />
       )}
@@ -491,33 +538,125 @@ export default function TeacherDashboardPage() {
             >
               Lưu &amp; Tạo bài tập
             </button>
+            {lastCreatedExercise && (() => {
+              const links = buildScratchExerciseLinks(lastCreatedExercise.slug);
+              return (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-2">
+                  <div className="font-bold text-emerald-800">
+                    ✓ Đã tạo &ldquo;{lastCreatedExercise.title}&rdquo; — Link giao học sinh:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(links.url, `new-${lastCreatedExercise.slug}`)}
+                      className="rounded-lg bg-[#4C97FF] px-2.5 py-1 text-[11px] font-bold text-white"
+                    >
+                      {copiedKey === `new-${lastCreatedExercise.slug}` ? '✓ Đã chép Link' : 'Sao chép Link'}
+                    </button>
+                    <Link
+                      to={links.route}
+                      className="rounded-lg bg-[#0FBD8C] px-2.5 py-1 text-[11px] font-bold text-white"
+                    >
+                      Mở bài ngay
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
           </form>
 
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h2 className="font-display text-lg font-bold text-slate-900">
-              Danh sách bài tập hiện có ({exercises.length})
-            </h2>
-            <div className="space-y-2">
-              {exercises.map((ex) => (
-                <div key={ex.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
-                  <div className="min-w-0">
-                    <Link to={`/thuc-hanh/${ex.slug}`} className="font-bold text-slate-900 hover:text-[#4C97FF] text-sm block truncate">
-                      {ex.title}
-                    </Link>
-                    <div className="text-xs text-slate-500">
-                      Lớp {ex.grade} • {ex.topic} • +{ex.xp_reward} XP
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-slate-900 flex items-center gap-1.5">
+                <Link2 className="w-4 h-4 text-[#4C97FF]" />
+                Quản lý Bài tập &amp; Link giao bài ({visibleExercises.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {[
+                  { id: 'all', label: `Tất cả (${exercises.length})` },
+                  { id: 'custom', label: `🤖 Bài AI / GV (${customExercisesCount})` },
+                  { id: 'seed', label: 'Bài mẫu hệ thống' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setExFilter(f.id)}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                      exFilter === f.id
+                        ? 'bg-[#4C97FF] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <input
+              type="text"
+              value={exQuery}
+              onChange={(e) => setExQuery(e.target.value)}
+              placeholder="Tìm theo tên bài tập hoặc mã slug..."
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+
+            <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
+              {visibleExercises.map((ex) => {
+                const links = buildScratchExerciseLinks(ex.slug);
+                const isCustom = isScratchCustomExercise(ex);
+                return (
+                  <div key={ex.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          {isCustom && (
+                            <span className="rounded-full bg-indigo-100 text-[#4C97FF] px-2 py-0.5 font-bold">
+                              {ex.createdByAi || String(ex.slug || '').startsWith('ai-') ? '🤖 AI Gemini tạo' : '✏️ GV tự tạo'}
+                            </span>
+                          )}
+                          <span>Lớp {ex.grade} • {ex.topic} • +{ex.xp_reward} XP</span>
+                        </div>
+                        <div className="font-bold text-slate-900 text-sm mt-0.5 truncate">{ex.title}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExercise(ex.id)}
+                        className="p-2 rounded-lg border border-rose-200 bg-white text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition shrink-0"
+                        title="Xóa bài tập"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        readOnly
+                        value={links.url}
+                        onClick={(e) => e.target.select()}
+                        className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLink(links.url, `ex-${ex.slug}`)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#4C97FF] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-600"
+                      >
+                        {copiedKey === `ex-${ex.slug}` ? (
+                          <><Check className="w-3 h-3" /> Đã chép</>
+                        ) : (
+                          <><Copy className="w-3 h-3" /> Copy Link</>
+                        )}
+                      </button>
+                      <Link
+                        to={links.route}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0FBD8C] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-600"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Mở bài
+                      </Link>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteExercise(ex.id)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                    title="Xóa bài tập"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

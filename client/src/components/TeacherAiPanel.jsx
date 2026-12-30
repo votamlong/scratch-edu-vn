@@ -1,18 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   Blocks,
   Calculator,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
+  Link2,
   Loader2,
   PenTool,
   RefreshCw,
   Save,
   Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -22,6 +28,7 @@ import {
 import { GEMINI_MODELS } from '@shared/scratchGeminiAi.js';
 import { buildFallbackScratchTeamAnalysis } from '@shared/studentAnalytics.js';
 import { apiRequest } from '../api/client.js';
+import { buildScratchExerciseLinks, copyTextToClipboard, isScratchCustomExercise } from '../utils/exerciseLinks.js';
 
 const GEMINI_KEY_STORAGE = 'scratchedu_gemini_key_v1';
 const GEMINI_MODEL_STORAGE = 'scratchedu_gemini_model_v1';
@@ -43,8 +50,10 @@ export default function TeacherAiPanel({
   mode = 'selection',
   backendInfo,
   gradeFilter = 'all',
+  exercises = [],
   onSwitchMode,
   onExercisePublished,
+  onExerciseDeleted,
   onNotice
 }) {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_KEY_STORAGE) || '');
@@ -72,6 +81,8 @@ export default function TeacherAiPanel({
   const [genError, setGenError] = useState('');
   const [generatedBundle, setGeneratedBundle] = useState(null);
   const [publishing, setPublishing] = useState(false);
+  const [publishedExercise, setPublishedExercise] = useState(null);
+  const [copiedKey, setCopiedKey] = useState('');
 
   const saveGeminiConfig = () => {
     const k = String(apiKey || '').trim();
@@ -159,14 +170,35 @@ export default function TeacherAiPanel({
     }
   };
 
+  const handleCopyLink = async (text, key) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? '' : prev)), 2200);
+    }
+  };
+
+  const customExercises = useMemo(
+    () =>
+      [...(exercises || [])]
+        .filter((ex) => isScratchCustomExercise(ex))
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)),
+    [exercises]
+  );
+
   const handlePublishExercise = async () => {
     if (!generatedBundle?.exercise) return;
     setPublishing(true);
     setGenError('');
     try {
-      await apiRequest('/api/exercises', {
+      const res = await apiRequest('/api/exercises', {
         method: 'POST',
-        body: JSON.stringify(generatedBundle.exercise)
+        body: JSON.stringify({ ...generatedBundle.exercise, createdByAi: true })
+      });
+      setPublishedExercise({
+        id: res.id,
+        slug: res.slug,
+        title: generatedBundle.exercise.title
       });
       onNotice?.(`✅ Đã xuất bản bài tập "${generatedBundle.exercise.title}" lên Phòng Thực hành cho học sinh!`);
       setGeneratedBundle(null);
@@ -681,8 +713,45 @@ export default function TeacherAiPanel({
             </button>
           </form>
 
-          {/* Preview */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+          {/* Preview & Published Link Result */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7 space-y-4">
+            {publishedExercise && (() => {
+              const links = buildScratchExerciseLinks(publishedExercise.slug);
+              return (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs space-y-2.5">
+                  <div className="flex items-center gap-2 font-bold text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    Đã xuất bản bài &ldquo;{publishedExercise.title}&rdquo; — Link giao cho học sinh:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      readOnly
+                      value={links.url}
+                      onClick={(e) => e.target.select()}
+                      className="flex-1 min-w-[220px] rounded-xl border border-emerald-300 bg-white px-3 py-1.5 font-mono text-[11px] text-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(links.url, `pub-${publishedExercise.slug}`)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#4C97FF] px-3 py-1.5 font-bold text-white hover:bg-blue-600"
+                    >
+                      {copiedKey === `pub-${publishedExercise.slug}` ? (
+                        <><Check className="h-3.5 w-3.5" /> Đã chép Link</>
+                      ) : (
+                        <><Copy className="h-3.5 w-3.5" /> Sao chép Link</>
+                      )}
+                    </button>
+                    <Link
+                      to={links.route}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#0FBD8C] px-3 py-1.5 font-bold text-white hover:bg-emerald-600"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> Mở bài làm thử
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
+
             {!generatedBundle ? (
               <div className="flex h-full min-h-[340px] flex-col items-center justify-center text-center text-slate-400">
                 <Blocks className="mb-3 h-10 w-10 text-blue-200" />
@@ -768,6 +837,90 @@ export default function TeacherAiPanel({
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Published AI & Custom Scratch Exercise Links Tracker */}
+          <div className="lg:col-span-12 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+                  <Link2 className="h-4 w-4 text-[#4C97FF]" />
+                  Danh sách Bài tập AI &amp; Giáo viên đã xuất bản ({customExercises.length})
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kiểm soát toàn bộ link bài tập Scratch đã tạo bằng AI để gửi nhanh cho học sinh hoặc mở làm thử / xóa khi cần.
+                </p>
+              </div>
+            </div>
+
+            {customExercises.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                Chưa có bài tập AI / tùy chỉnh nào được xuất bản. Sau khi bấm <strong>Xuất bản cho Học sinh</strong>, đường dẫn giao bài sẽ tự lưu tại đây.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {customExercises.map((ex) => {
+                  const links = buildScratchExerciseLinks(ex.slug);
+                  return (
+                    <div
+                      key={ex.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="rounded-full bg-indigo-100 text-[#4C97FF] px-2.5 py-0.5 font-bold">
+                            {ex.createdByAi || String(ex.slug || '').startsWith('ai-') ? '🤖 Bài AI Gemini' : '✏️ Bài GV tạo'}
+                          </span>
+                          <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 font-semibold text-slate-700">
+                            Lớp {ex.grade} • {ex.topic} • +{ex.xp_reward} XP
+                          </span>
+                          <code className="text-[10px] text-slate-500">Slug: {ex.slug}</code>
+                        </div>
+                        <div className="font-bold text-sm text-slate-900 truncate">{ex.title}</div>
+                        <input
+                          readOnly
+                          value={links.url}
+                          onClick={(e) => e.target.select()}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-700"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(links.url, `list-${ex.slug}`)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#4C97FF] px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-600"
+                        >
+                          {copiedKey === `list-${ex.slug}` ? (
+                            <><Check className="h-3.5 w-3.5" /> Đã chép Link</>
+                          ) : (
+                            <><Copy className="h-3.5 w-3.5" /> Copy Link</>
+                          )}
+                        </button>
+                        <Link
+                          to={links.route}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#0FBD8C] px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-600"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Mở bài
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (window.confirm(`Xóa bài tập "${ex.title}" khỏi hệ thống?`)) {
+                              await apiRequest(`/api/exercises/${ex.id}`, { method: 'DELETE' });
+                              await onExerciseDeleted?.();
+                            }
+                          }}
+                          className="rounded-xl border border-rose-200 bg-white p-2 text-rose-600 hover:bg-rose-50"
+                          title="Xóa bài tập"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
